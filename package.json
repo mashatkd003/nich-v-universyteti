@@ -1,0 +1,9 @@
+{
+  "name": "nich-v-universyteti",
+  "version": "1.0.0",
+  "description": "Гра «Ніч в університеті» (шість капелюхів): живе голосування й записи без акаунтів",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}

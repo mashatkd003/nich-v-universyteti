@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<title>Ніч в університеті</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&family=Unbounded:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: one column game console. Stepper on top, one hat stage card at a time, results screen at the end.
+   Host drives the timer; everyone else follows it and adds votes and notes live. */
+:root {
+  --bg: #EDEFF4;
+  --surface: #FFFFFF;
+  --fg: #14171F;
+  --muted: #586075;
+  --line: #D3D8E2;
+  --accent: #2F46D6;
+  --accent-ink: #FFFFFF;
+  --over: #C42B2B;
+  --good: #1B7A47;
+  --hat: #F4F4F1;
+  --hat-ink: #17181C;
+  --f-display: 'Unbounded', 'Onest', system-ui, sans-serif;
+  --f-body: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101218; --surface: #1A1D27; --fg: #ECEEF5; --muted: #9AA2B5; --line: #2D3242;
+    --accent: #8C9BFF; --accent-ink: #0E1233; --over: #FF8080; --good: #5FD395;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101218; --surface: #1A1D27; --fg: #ECEEF5; --muted: #9AA2B5; --line: #2D3242;
+  --accent: #8C9BFF; --accent-ink: #0E1233; --over: #FF8080; --good: #5FD395;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 16px; line-height: 1.5;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1, h2, h3 { font-family: var(--f-display); font-weight: 700; margin: 0; text-wrap: balance; line-height: 1.15; }
+p { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.brand { font-family: var(--f-display); font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+.top-r { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 14px; color: var(--muted); }
+.top-r b { font-family: var(--f-mono); color: var(--fg); font-size: 16px; }
+.role { border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; font-size: 13px; font-weight: 700; color: var(--fg); background: var(--surface); }
+.snd { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.status { font-size: 13px; color: var(--muted); }
+.status.err { color: var(--over); }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.btn { border: 1px solid var(--line); background: var(--surface); padding: 10px 18px; border-radius: 10px; font-weight: 500; min-height: 44px; }
+.btn:hover { border-color: var(--muted); }
+.btn.pri { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+.btn.pri:hover { filter: brightness(1.08); }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+.steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.step { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+button.step:hover { border-color: var(--muted); }
+.step.cur { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+.step .sw { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(128,128,128,.55); }
+.step .nm { font-size: 13px; font-weight: 700; }
+.step .tm { font-family: var(--f-mono); font-size: 13px; color: var(--muted); }
+.step.done .tm { color: var(--good); }
+
+.stage { overflow: hidden; }
+.band { background: var(--hat); color: var(--hat-ink); padding: 18px 22px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid rgba(128,128,128,.4); }
+.badge { width: 56px; height: 56px; border-radius: 50%; background: var(--hat-ink); display: grid; place-items: center; flex: none; }
+.band h2 { font-size: clamp(20px, 4vw, 30px); }
+.band .sub { font-size: 14px; opacity: .85; margin-top: 4px; }
+.band .count { margin-left: auto; font-family: var(--f-mono); font-size: 14px; opacity: .85; white-space: nowrap; }
+.sbody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 22px; padding: 22px; }
+.lbl { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+.say { font-size: 19px; line-height: 1.5; max-width: 62ch; }
+.task { margin-top: 14px; color: var(--muted); max-width: 62ch; }
+.timer { border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; align-self: start; }
+.time { font-family: var(--f-mono); font-weight: 700; font-size: clamp(52px, 9vw, 72px); line-height: 1; letter-spacing: -.02em; }
+.time.over { color: var(--over); }
+.phase { font-size: 14px; color: var(--muted); min-height: 21px; }
+.phase.over { color: var(--over); font-weight: 700; }
+.bar { display: flex; gap: 4px; }
+.seg { flex: 1 1 0; height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.seg i { display: block; height: 100%; width: 0; background: var(--fg); }
+.ctrl { display: flex; flex-wrap: wrap; gap: 8px; }
+.ctrl .btn.pri { flex: 1 1 140px; }
+
+.extra { border-top: 1px solid var(--line); padding: 20px 22px 22px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+.notes form { display: flex; gap: 8px; }
+.notes input { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); min-height: 44px; }
+.feed { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; list-style: none; padding: 0; max-height: 280px; overflow-y: auto; }
+.fi { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--bg); font-size: 14px; }
+.fi .who { display: block; font-size: 12px; font-weight: 700; color: var(--muted); }
+.fi button { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 6px; }
+.empty { font-size: 14px; color: var(--muted); }
+
+.vrows { display: flex; flex-direction: column; gap: 16px; }
+.vtitle { font-weight: 700; font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.pick button { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 10px 8px; min-height: 44px; font-size: 14px; font-weight: 500; }
+.pick button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+.vrow { display: grid; grid-template-columns: 110px 1fr 28px; gap: 10px; align-items: center; margin-top: 8px; font-size: 14px; }
+.vtrack { height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; }
+.vtrack i { display: block; height: 100%; background: var(--accent); }
+.offl { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 13px; color: var(--muted); align-items: center; }
+.offl span.c { display: inline-flex; align-items: center; gap: 4px; }
+.offl button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.offl b { color: var(--fg); font-family: var(--f-mono); min-width: 1.4em; text-align: center; }
+.nav { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+.hero { padding: 28px; display: flex; flex-direction: column; gap: 20px; }
+.hero h1 { font-size: clamp(30px, 6vw, 48px); }
+.kicker { font-family: var(--f-mono); font-size: 14px; color: var(--muted); }
+.quote { border-left: 4px solid var(--accent); padding: 4px 0 4px 16px; font-size: 18px; max-width: 64ch; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.facts li { border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; font-size: 14px; background: var(--bg); }
+.route { width: 100%; border-collapse: collapse; font-size: 15px; }
+.route th, .route td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.route th { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.route td.m, .route th.m { font-family: var(--f-mono); white-space: nowrap; }
+.route .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(128,128,128,.6); margin-right: 8px; vertical-align: -2px; }
+.tablewrap { overflow-x: auto; }
+.total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+.total .big { font-family: var(--f-display); font-size: clamp(40px, 9vw, 72px); font-weight: 700; line-height: 1; }
+.total .cmp { color: var(--muted); }
+.pos { color: var(--over); }
+.neg { color: var(--good); }
+.res2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.res2 > div { padding: 18px; }
+.verdict { font-family: var(--f-display); font-size: 20px; margin-top: 14px; }
+.notelist { margin: 0; padding-left: 18px; font-size: 14px; }
+.notelist li { margin-top: 4px; }
+.notelist em { font-style: normal; color: var(--muted); font-size: 12px; margin-left: 6px; }
+
+@media (max-width: 760px) {
+  .steps { grid-template-columns: repeat(4, 1fr); }
+  .sbody, .extra, .res2 { grid-template-columns: 1fr; }
+  .band .count { display: none; }
+  .vrow { grid-template-columns: 90px 1fr 24px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+(function () {
+  var HATS = [
+    { id: 'blue0', name: 'Синій капелюх', short: 'Старт', focus: 'Організація', sec: 30, bg: '#2F5FD0', ink: '#FFFFFF',
+      say: '«Уявіть, що в п’ятницю ввечері університет у нашому розпорядженні до опівночі. Ми чекаємо 50 гостей, а в команді є 5 організаторів. Бюджету вистачить лише на одну подію. Що обираємо: кінофестиваль чи детективний квест-розслідування? Зараз пройдемо всі шість капелюхів, щоб спільно ухвалити рішення. Я координуватиму обговорення, а ви висловлюватимете свої думки».',
+      task: 'Ведучий задає мету й маршрут. Кожен фіксує свій початковий вибір.',
+      phases: [['Організація процесу', 30]], notes: 'Чого ви очікуєте від обговорення?' },
+    { id: 'white', name: 'Білий капелюх', short: 'Факти', focus: 'Факти', sec: 60, bg: '#F4F4F1', ink: '#17181C',
+      say: '«Маємо 50 гостей, 5 організаторів і час до опівночі. Якої інформації нам бракує для вибору? Назвіть по одному запитанню про кожну подію».',
+      task: 'Збираємо запитання, а не відповіді: по одному про кінофестиваль і по одному про квест.',
+      phases: [['Запитання про обидві події', 60]], notes: 'Запишіть запитання, яких бракує' },
+    { id: 'red', name: 'Червоний капелюх', short: 'Емоції', focus: 'Емоції', sec: 45, bg: '#C23A3A', ink: '#FFFFFF',
+      say: '«Ви отримали два запрошення на той самий вечір. Яке відкриєте першим? Назвіть емоцію, яка стала вирішальною».',
+      task: 'Лише емоції й інтуїція. Пояснювати й виправдовувати їх не потрібно.',
+      phases: [['Емоція, яка стала вирішальною', 45]], notes: 'Емоція одним словом' },
+    { id: 'yellow', name: 'Жовтий капелюх', short: 'Плюси', focus: 'Плюси', sec: 60, bg: '#F2B705', ink: '#1A1500',
+      say: '«Маємо по 30 секунд на кожну подію. Спочатку: заради чого варто прийти на кінофестиваль? А тепер: що цікавого гості зможуть пережити разом на детективному квесті?»',
+      task: 'Лише переваги й вигоди. Критику відкладаємо до чорного капелюха.',
+      phases: [['Кінофестиваль: плюси', 30], ['Квест: плюси', 30]], notes: 'Найсильніші плюси' },
+    { id: 'black', name: 'Чорний капелюх', short: 'Мінуси', focus: 'Мінуси', sec: 60, bg: '#1E2026', ink: '#FFFFFF',
+      say: '«Що може зіпсувати враження від кінофестивалю? А що може піти не так під час квесту? Які ризики варто врахувати?»',
+      task: 'Ризики й слабкі місця обох подій.',
+      phases: [['Ризики обох подій', 60]], notes: 'Названі ризики' },
+    { id: 'green', name: 'Зелений капелюх', short: 'Ідеї', focus: 'Нові ідеї', sec: 75, bg: '#1F7F46', ink: '#FFFFFF',
+      say: '«Оберіть один із щойно названих мінусів. Як би ви його виправили? Маєте 20 секунд, щоб порадитися із сусідом. Потім послухаємо одну ідею для фестивалю й одну для квесту».',
+      task: 'Перетворюємо мінус на можливість. Критикувати ідеї поки що не можна.',
+      phases: [['Порада із сусідом', 20], ['Ідея для фестивалю й ідея для квесту', 55]], notes: 'Ваші ідеї' },
+    { id: 'blue1', name: 'Синій капелюх', short: 'Підсумок', focus: 'Підбиття підсумків', sec: 90, bg: '#2F5FD0', ink: '#FFFFFF',
+      say: '«Тепер голосуємо ще раз, але вже з урахуванням усіх аргументів та запропонованих ідей. Порахуємо голоси й визначимо, яку подію обираємо. Який аргумент найбільше вплинув на ваш остаточний вибір?»',
+      task: 'Остаточне голосування, рішення й аргумент, який переконав.',
+      phases: [['Голосування, рішення, аргумент', 90]], notes: 'Аргумент, який вплинув на вибір' }
+  ];
+
+  var N = HATS.length, LAST = N - 1, starts = [], PLAN = 0;
+  function calc() { starts = []; PLAN = 0; HATS.forEach(function (h) { starts.push(PLAN); PLAN += h.sec; }); }
+  calc();
+  function rnd() { return Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-5); }
+  var qs = new URLSearchParams(location.search), hostKey = '';
+  try {
+    hostKey = qs.get('host') || sessionStorage.getItem('nu-host') || '';
+    if (qs.get('host')) { sessionStorage.setItem('nu-host', hostKey); history.replaceState(null, '', location.pathname); }
+  } catch (e) { hostKey = qs.get('host') || ''; }
+  var cid = '', name = '';
+  try { cid = localStorage.getItem('nu-cid') || ''; if (!cid) { cid = rnd(); localStorage.setItem('nu-cid', cid); } name = localStorage.getItem('nu-name') || ''; } catch (e) { cid = cid || rnd(); }
+  var isHost = false, S = null, off = null, conn = 'connecting', lastKey = '', draft = '', beeped = {}, audio = null, wake = null, meGid = '';
+  var me = { v0: 0, v1: 0, ids: [] };
+  var app = document.getElementById('app');
+
+  function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function mmss(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+  function long(sec) { sec = Math.round(sec); return Math.floor(sec / 60) + ' хв ' + (sec % 60) + ' с'; }
+  function range(i) { return mmss(starts[i]) + '–' + mmss(starts[i] + HATS[i].sec); }
+
+  /* ---- time: everything is measured on the server's clock ---- */
+  function nowS() { return Date.now() - (off || 0); }
+  function virt() {
+    var st = S.st, el = st.el.slice(), s = st.stage, ra = st.runAt;
+    if (ra) {
+      var n = nowS();
+      if (st.auto) while (s < LAST) {
+        var d = HATS[s].sec * 1000, t = el[s] + Math.max(0, n - ra);
+        if (t < d) break;
+        ra += d - el[s]; el[s] = d; s++;
+      }
+      el[s] += Math.max(0, n - ra);
+    }
+    return { s: s, el: el };
+  }
+  function cs() { return virt().s; }
+  function elapsed(i) { return virt().el[i]; }
+  function totalMs() { var v = virt(), t = 0; for (var i = 0; i < N; i++) t += v.el[i]; return t; }
+
+  /* ---- my own votes/notes remembered per game ---- */
+  function loadMe() {
+    me = { v0: 0, v1: 0, ids: [] };
+    try { var o = JSON.parse(localStorage.getItem('nu-me:' + S.st.gid) || 'null'); if (o) me = { v0: o.v0 | 0, v1: o.v1 | 0, ids: Array.isArray(o.ids) ? o.ids : [] }; } catch (e) {}
+    meGid = S.st.gid;
+  }
+  function saveMe() { try { localStorage.setItem('nu-me:' + S.st.gid, JSON.stringify(me)); } catch (e) {} }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); }).catch(function () { return { ok: false }; });
+  }
+  function hostAct(action, extra) { return post('/api/host', Object.assign({ key: hostKey, action: action }, extra || {})); }
+
+  /* ---- html ---- */
+  function hatSvg() { return '<svg viewBox="0 0 64 48" width="34" height="26" aria-hidden="true"><rect x="17" y="5" width="30" height="28" rx="4" fill="var(--hat)"/><rect x="17" y="25" width="30" height="5" fill="rgba(0,0,0,.28)"/><rect x="6" y="31" width="52" height="9" rx="4.5" fill="var(--hat)"/></svg>'; }
+  function topHTML(withTotal) {
+    var msg = conn === 'lost' ? 'Зв’язок втрачено, відновлюємо…' : '';
+    return '<div class="top"><div class="brand">Ніч в університеті</div><div class="top-r"><span class="role">' + (isHost ? 'Ведучий' : 'Учасник') + '</span>' +
+      '<span id="peers"></span>' + (withTotal ? '<span>Загалом: <b id="total">0:00</b> з ' + mmss(PLAN) + '</span>' : '') +
+      (isHost && withTotal ? '<label class="snd"><input type="checkbox" id="snd" ' + (sound ? 'checked' : '') + '> звук</label>' : '') +
+      '</div></div><div class="status err" id="status">' + msg + '</div>';
+  }
+  var sound = true;
+  function nameBox() {
+    return '<label class="status" style="display:flex;flex-direction:column;gap:6px;max-width:360px">Ваше ім’я для записів (необов’язково)<input id="nameIn" type="text" maxlength="30" value="' + esc(name) + '" placeholder="Наприклад, Оля" autocomplete="off" style="font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);min-height:44px"></label>';
+  }
+  function introHTML() {
+    var rows = HATS.map(function (h, i) {
+      return '<tr><td class="m">' + range(i) + '</td><td><span class="dot" style="background:' + h.bg + '"></span>' + h.name + (i === 0 ? ' · старт' : i === LAST ? ' · фінал' : '') + '</td><td>' + h.focus + '</td><td class="m">' + mmss(h.sec) + '</td></tr>';
+    }).join('');
+    var action = isHost
+      ? '<div><button class="btn pri" data-act="start">Почати гру</button></div><p class="status">Ви ведете гру. Учасники відкривають звичайне посилання без ключа. Їм не потрібні акаунти.</p>'
+      : '<p class="quote" style="border-color:var(--line)">Очікуємо, коли ведучий почне гру. Сторінка оновиться сама.</p>';
+    return topHTML(false) + '<div class="card hero"><div class="kicker">Гра на ' + (PLAN / 60) + ' хвилин · метод шести капелюхів</div><h1>Ніч в університеті</h1>' +
+      '<p class="quote">«Уявіть, що в п’ятницю ввечері університет у нашому розпорядженні до опівночі. Ми чекаємо 50 гостей, а в команді є 5 організаторів. Бюджету вистачить на одну подію. Що обираємо — кінофестиваль чи детективний квест-розслідування? Зараз усі разом приміряємо шість капелюхів і ухвалимо рішення».</p>' +
+      '<ul class="facts"><li>50 гостей</li><li>5 організаторів</li><li>до опівночі</li><li>бюджет на одну подію</li></ul>' + nameBox() +
+      '<div class="tablewrap"><table class="route"><thead><tr><th class="m">Час</th><th>Капелюх</th><th>Фокус</th><th class="m">Таймер</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + action + '</div>';
+  }
+  function stepsHTML() {
+    return '<div class="steps">' + HATS.map(function (h, i) {
+      var inner = '<span class="sw" style="background:' + h.bg + '"></span><span class="nm">' + h.short + '</span><span class="tm" id="stt' + i + '">' + mmss(h.sec) + '</span>';
+      return isHost ? '<button class="step" data-act="goto" data-i="' + i + '" id="st' + i + '">' + inner + '</button>' : '<div class="step" id="st' + i + '">' + inner + '</div>';
+    }).join('') + '</div>';
+  }
+  function playHTML() {
+    var i = cs(), h = HATS[i];
+    var bar = h.phases.map(function () { return '<div class="seg"><i></i></div>'; }).join('');
+    var ctrl = isHost
+      ? '<div class="ctrl"><button class="btn pri" data-act="toggle" id="tg">Старт</button><button class="btn" data-act="reset">Скинути</button></div><label class="snd"><input type="checkbox" id="auto" ' + (S.st.auto ? 'checked' : '') + '> сам переходить до наступного капелюха</label>'
+      : '<div class="status">Таймером керує ведучий, а капелюхи змінюються автоматично.</div>';
+    var nav = isHost ? '<div class="nav"><button class="btn" data-act="prev"' + (i === 0 ? ' disabled' : '') + '>← Назад</button><button class="btn pri" data-act="next">' + (i === LAST ? 'Завершити гру' : 'Далі: ' + HATS[i + 1].name.toLowerCase() + ' →') + '</button></div>' : '';
+    return topHTML(true) + stepsHTML() +
+      '<div class="card stage" style="--hat:' + h.bg + ';--hat-ink:' + h.ink + '">' +
+      '<div class="band"><span class="badge">' + hatSvg() + '</span><div><h2>' + h.name + (i === 0 ? ' · старт' : i === LAST ? ' · фінал' : '') + '</h2><div class="sub">' + h.focus + ' · за планом ' + range(i) + '</div></div><div class="count">' + (i + 1) + ' з ' + N + '</div></div>' +
+      '<div class="sbody"><div><div class="lbl">' + (isHost ? 'Що сказати аудиторії' : 'Що зараз відбувається') + '</div><p class="say">' + esc(h.say) + '</p><p class="task">' + esc(h.task) + '</p></div>' +
+      '<div class="timer"><div class="time" id="time" role="timer" aria-live="off">' + mmss(h.sec) + '</div><div class="phase" id="phase"></div><div class="bar" id="bar">' + bar + '</div>' + ctrl + '</div></div>' +
+      '<div class="extra"><div id="votes"></div><div class="notes"><div class="lbl">' + esc(h.notes) + ' · усі бачать записи наживо</div>' +
+      '<form data-form="note"><input id="noteIn" type="text" maxlength="100" placeholder="Додайте запис і натисніть Enter" autocomplete="off"><button class="btn" type="submit">Додати</button></form>' +
+      '<ul class="feed" id="feed"></ul></div></div></div>' + nav;
+  }
+  function voteOpen(kind) { return S.st.phase === 'play' && (kind === 'v0' ? cs() <= 2 : cs() === LAST); }
+  function bars(t) {
+    var mx = Math.max(1, t.film, t.quest);
+    return '<div class="vrow"><span>Кінофестиваль</span><div class="vtrack"><i style="width:' + (t.film / mx * 100) + '%"></i></div><b>' + t.film + '</b></div>' +
+      '<div class="vrow"><span>Квест</span><div class="vtrack"><i style="width:' + (t.quest / mx * 100) + '%"></i></div><b>' + t.quest + '</b></div>';
+  }
+  function voteRow(kind, title, closedText) {
+    var open = voteOpen(kind), t = S.t[kind], v = kind.slice(1), mine = me[kind], pick = '';
+    if (open) pick = '<div class="pick"><button data-act="myvote" data-v="' + v + '" data-k="1" aria-pressed="' + (mine === 1) + '">1 · Кінофестиваль</button><button data-act="myvote" data-v="' + v + '" data-k="2" aria-pressed="' + (mine === 2) + '">2 · Детективний квест</button></div>';
+    var off2 = '';
+    if (open && isHost) {
+      var o = S.off[kind];
+      off2 = '<div class="offl">У залі без телефонів:<span class="c">кіно <button data-act="offvote" data-v="' + v + '" data-k="film" data-d="-1" aria-label="Мінус кіно">−</button><b>' + o.film + '</b><button data-act="offvote" data-v="' + v + '" data-k="film" data-d="1" aria-label="Плюс кіно">+</button></span>' +
+        '<span class="c">квест <button data-act="offvote" data-v="' + v + '" data-k="quest" data-d="-1" aria-label="Мінус квест">−</button><b>' + o.quest + '</b><button data-act="offvote" data-v="' + v + '" data-k="quest" data-d="1" aria-label="Плюс квест">+</button></span></div>';
+    }
+    return '<div><div class="vtitle"><span>' + title + '</span><span class="status">' + (open ? 'відкрито' : closedText) + '</span></div>' + pick + bars(t) + off2 + '</div>';
+  }
+  function renderVotes() {
+    var el = document.getElementById('votes'); if (!el || S.st.phase !== 'play') return;
+    var c = S.counts, here = S.notes.filter(function (n) { return n.s === cs(); }).length;
+    el.innerHTML = '<div class="lbl">Голосування (кіно чи квест)</div><div class="status">Проголосували: початковий вибір ' + c.v0 + ', остаточний ' + c.v1 + ' · записів у всіх: ' + c.notes + ' (на цьому етапі ' + here + ')</div><div class="vrows">' +
+      voteRow('v0', 'Початковий вибір', 'закрито') + voteRow('v1', 'Остаточний вибір', 'відкриється на фіналі') + '</div>';
+  }
+  function renderFeed() {
+    var el = document.getElementById('feed'); if (!el || S.st.phase !== 'play') return;
+    var items = S.notes.filter(function (n) { return n.s === cs(); });
+    el.innerHTML = items.length ? items.map(function (n) {
+      var mineN = me.ids.indexOf(n.id) > -1;
+      return '<li class="fi"><span><span class="who">' + (mineN ? 'Ви' : esc(n.name)) + '</span>' + esc(n.t) + '</span>' + (mineN || isHost ? '<button data-act="delnote" data-n="' + n.id + '" aria-label="Видалити запис">×</button>' : '') + '</li>';
+    }).join('') : '<li class="empty">Записів на цьому етапі ще немає.</li>';
+  }
+  function renderPeers() { var el = document.getElementById('peers'); if (el) el.textContent = 'Онлайн: ' + S.online; }
+  function doneHTML() {
+    var r = S.result || { tot: 0, el: [], v0: { film: 0, quest: 0 }, v1: { film: 0, quest: 0 }, n: 0, notes: [] };
+    var tot = r.tot / 1000, diff = Math.round(tot - PLAN);
+    var cmp = diff === 0 ? 'рівно за планом' : (diff > 0 ? '<span class="pos">+' + long(diff) + '</span> понад план' : '<span class="neg">−' + long(-diff) + '</span> до плану');
+    var rows = HATS.map(function (h, i) {
+      var a = (r.el[i] || 0) / 1000, d = Math.round(a - h.sec);
+      var ds = d === 0 ? '0' : (d > 0 ? '<span class="pos">+' + mmss(d) + '</span>' : '<span class="neg">−' + mmss(-d) + '</span>');
+      return '<tr><td><span class="dot" style="background:' + h.bg + '"></span>' + h.name + (i === 0 ? ' · старт' : i === LAST ? ' · фінал' : '') + '</td><td class="m">' + mmss(h.sec) + '</td><td class="m">' + mmss(a) + '</td><td class="m">' + ds + '</td></tr>';
+    }).join('');
+    var a1 = r.v1, verdict;
+    if (a1.film + a1.quest === 0) verdict = 'Остаточне голосування не проводилось';
+    else if (a1.film === a1.quest) verdict = 'Голоси розділились порівну';
+    else verdict = a1.film > a1.quest ? 'Рішення: кінофестиваль' : 'Рішення: детективний квест-розслідування';
+    var shift = '';
+    if (r.v0.film + r.v0.quest > 0 && a1.film + a1.quest > 0) { var df = a1.film - r.v0.film, dq = a1.quest - r.v0.quest; shift = '<p class="task">Зміна після обговорення: кінофестиваль ' + (df > 0 ? '+' : '') + df + ', квест ' + (dq > 0 ? '+' : '') + dq + '.</p>'; }
+    var nh = '';
+    HATS.forEach(function (h, i) {
+      var list = r.notes.filter(function (n) { return n.s === i; }); if (!list.length) return;
+      nh += '<div class="lbl" style="margin-top:12px">' + h.name + (i === 0 ? ' · старт' : i === LAST ? ' · фінал' : '') + '</div><ul class="notelist">' + list.map(function (n) { return '<li>' + esc(n.t) + '<em>' + esc(n.name) + '</em></li>'; }).join('') + '</ul>';
+    });
+    var ctl = isHost ? '<div class="nav"><span></span><button class="btn pri" data-act="restart">Нова гра</button></div>' : '<p class="status">Дякуємо за гру. Нову гру запускає ведучий.</p>';
+    return topHTML(false) + '<div class="card hero"><div class="kicker">Гру завершено · Ніч в університеті · учасників: ' + r.n + '</div><h1>Підсумок гри</h1>' +
+      '<div class="total"><div><div class="lbl">Всього витрачено на роздуми</div><div class="big">' + long(tot) + '</div></div><div class="cmp">≈ ' + (Math.round(tot / 6) / 10).toString().replace('.', ',') + ' хв · план ' + (PLAN / 60) + ' хв · ' + cmp + '</div></div>' +
+      '<div class="tablewrap"><table class="route"><thead><tr><th>Етап</th><th class="m">План</th><th class="m">Факт</th><th class="m">Різниця</th></tr></thead><tbody>' + rows +
+      '<tr><td><b>Разом</b></td><td class="m"><b>' + mmss(PLAN) + '</b></td><td class="m"><b>' + mmss(tot) + '</b></td><td class="m"></td></tr></tbody></table></div></div>' +
+      '<div class="res2"><div class="card"><div class="lbl">Голосування до і після</div><div class="lbl" style="margin-top:10px">Початковий вибір</div>' + bars(r.v0) + '<div class="lbl" style="margin-top:14px">Остаточний вибір</div>' + bars(r.v1) + '<div class="verdict">' + verdict + '</div>' + shift + '</div>' +
+      '<div class="card"><div class="lbl">Записи команди</div>' + (nh || '<p class="empty">Записів немає.</p>') + '</div></div>' + ctl;
+  }
+
+  /* ---- render ---- */
+  function keyNow() { return S ? S.st.phase + '|' + (S.st.phase === 'play' ? virt().s : S.st.stage) + '|' + S.st.gid + '|' + isHost : 'boot'; }
+  function render() {
+    var keep = document.getElementById('noteIn'); if (keep) draft = keep.value;
+    if (!S) { app.innerHTML = topHTML(false) + '<div class="card hero"><p class="quote" style="border-color:var(--line)">Підключаємося до гри…</p></div>'; return; }
+    var ph = S.st.phase;
+    app.innerHTML = ph === 'lobby' ? introHTML() : ph === 'play' ? playHTML() : doneHTML();
+    var inp = document.getElementById('noteIn'); if (inp) inp.value = draft;
+    updateUI(); renderDyn();
+  }
+  function renderDyn() { if (!S) return; renderVotes(); renderFeed(); renderPeers(); }
+  function updateUI() {
+    if (!S || S.st.phase !== 'play') return;
+    var v = virt(), cur = v.s, h = HATS[cur], el = v.el[cur], dur = h.sec * 1000;
+    var t = document.getElementById('time'); if (!t) return;
+    var over = el > dur;
+    t.textContent = over ? '+' + mmss(Math.floor((el - dur) / 1000)) : mmss(Math.ceil((dur - el) / 1000));
+    t.className = 'time' + (over ? ' over' : '');
+    var ph = document.getElementById('phase'), sec = el / 1000, label = '', cum = 0, cp = -1;
+    var segs = document.querySelectorAll('#bar .seg i');
+    for (var k = 0; k < h.phases.length; k++) {
+      var len = h.phases[k][1], fill = Math.min(1, Math.max(0, (sec - cum) / len));
+      if (segs[k]) segs[k].style.width = (fill * 100) + '%';
+      if (cp < 0 && sec < cum + len) { cp = k; label = h.phases[k][0] + ' · ' + mmss(Math.ceil(cum + len - sec)) + ' до кінця етапу'; }
+      cum += len;
+    }
+    if (over) { ph.textContent = 'Час вийшов.'; ph.className = 'phase over'; }
+    else { ph.textContent = el === 0 && !S.st.runAt ? (isHost ? 'Готові? Натисніть «Старт».' : 'Очікуємо старту таймера.') : label; ph.className = 'phase'; }
+    var tot = 0;
+    for (var i = 0; i < N; i++) {
+      tot += v.el[i];
+      var s = document.getElementById('stt' + i); if (s) s.textContent = v.el[i] > 0 ? mmss(v.el[i] / 1000) : mmss(HATS[i].sec);
+      var st = document.getElementById('st' + i); if (st) st.className = 'step' + (i === cur ? ' cur' : '') + (v.el[i] > 0 && i !== cur ? ' done' : '');
+    }
+    var te = document.getElementById('total'); if (te) te.textContent = mmss(tot / 1000);
+    var b = document.getElementById('tg'); if (b) b.textContent = S.st.runAt ? 'Пауза' : (v.el[cur] > 0 ? 'Продовжити' : 'Старт');
+  }
+  function afterChange() {
+    var key = keyNow();
+    if (key !== lastKey) {
+      var prevStage = lastKey.split('|')[1];
+      lastKey = key; render();
+      if (isHost && S && S.st.phase === 'play' && S.st.runAt && prevStage !== undefined && prevStage !== String(cs())) beep();
+    } else { updateUI(); renderDyn(); }
+  }
+  function beep() {
+    if (!sound) return;
+    try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); var o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.35); } catch (e) {}
+  }
+
+  /* ---- actions ---- */
+  app.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b || b.disabled || !S) return;
+    var a = b.getAttribute('data-act'), d = function (k) { return b.getAttribute('data-' + k); };
+    if (a === 'myvote') {
+      var kind = 'v' + d('v');
+      if (!voteOpen(kind)) return;
+      var val = me[kind] === +d('k') ? 0 : +d('k'); me[kind] = val; saveMe(); renderVotes();
+      post('/api/vote', { cid: cid, name: name, k: kind, val: val }); return;
+    }
+    if (a === 'delnote') {
+      var id = +d('n');
+      if (isHost && me.ids.indexOf(id) < 0) { hostAct('delnote', { id: id }); return; }
+      me.ids = me.ids.filter(function (x) { return x !== id; }); saveMe();
+      post('/api/delnote', { cid: cid, id: id }); return;
+    }
+    if (!isHost) return;
+    if (a === 'toggle') {
+      try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); if (!S.st.runAt && navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request('screen').then(function (w) { wake = w; }, function () {}); } catch (e2) {}
+    }
+    if (a === 'offvote') { hostAct('offvote', { v: +d('v'), k: d('k'), d: +d('d') }); return; }
+    hostAct(a, { i: d('i') });
+  });
+  app.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var inp = document.getElementById('noteIn'); if (!inp || !S) return;
+    var t = inp.value.trim(); if (!t) return;
+    inp.value = ''; draft = '';
+    post('/api/note', { cid: cid, name: name, s: cs(), t: t }).then(function (r) { if (r && r.ok) { me.ids.push(r.id); saveMe(); renderFeed(); } });
+    inp.focus();
+  });
+  app.addEventListener('input', function (e) {
+    if (e.target.id === 'noteIn') draft = e.target.value;
+    if (e.target.id === 'nameIn') { name = e.target.value.trim().slice(0, 30); try { localStorage.setItem('nu-name', name); } catch (e2) {} }
+  });
+  app.addEventListener('change', function (e) {
+    if (e.target.id === 'snd') sound = e.target.checked;
+    if (e.target.id === 'auto' && isHost) hostAct('auto');
+  });
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'button' || !isHost || !S || S.st.phase !== 'play') return;
+    if (e.code === 'Space') { e.preventDefault(); hostAct('toggle'); }
+  });
+  setInterval(function () { if (S && keyNow() !== lastKey) afterChange(); else updateUI(); }, 150);
+
+  /* ---- connection ---- */
+  function applySec(sec) {
+    if (!Array.isArray(sec) || sec.length !== N) return;
+    var ch = false; sec.forEach(function (x, i) { if (HATS[i].sec !== x) { HATS[i].sec = x; ch = true; } });
+    if (ch) { HATS.forEach(function (h) { if (h.phases.length === 1) h.phases[0][1] = h.sec; }); calc(); }
+  }
+  function connect() {
+    var es = new EventSource('/events');
+    es.onopen = function () { if (conn !== 'ok') { conn = 'ok'; var s = document.getElementById('status'); if (s) s.textContent = ''; } };
+    es.onmessage = function (m) {
+      var d; try { d = JSON.parse(m.data); } catch (e) { return; }
+      var sample = Date.now() - d.now;
+      if (off === null || sample < off) off = sample;
+      applySec(d.sec);
+      S = d; conn = 'ok';
+      if (meGid !== S.st.gid) loadMe();
+      afterChange();
+    };
+    es.onerror = function () { conn = 'lost'; var s = document.getElementById('status'); if (s) s.textContent = 'Зв’язок втрачено, відновлюємо…'; };
+  }
+  render();
+  (hostKey ? hostAct('ping') : Promise.resolve({ ok: false })).then(function (r) { isHost = !!(r && r.ok); lastKey = ''; if (S) afterChange(); });
+  connect();
+})();
+</script>
+
+</body>
+</html>
